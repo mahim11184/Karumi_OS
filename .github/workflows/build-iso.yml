@@ -75,3 +75,5 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+# The first milestone is UEFI-only; BIOS installation is deliberately deferred.

@@ -6,10 +6,11 @@
 - [x] Add a minimal early userspace.
 - [x] Add a replaceable temporary HTML runtime boundary.
 - [x] Add a local desktop preview.
-- [ ] Confirm BIOS and UEFI boot in QEMU.
+- [ ] Confirm UEFI boot in QEMU.
 - [ ] Confirm the HTML desktop renders and accepts mouse/keyboard input in QEMU.
 
 ## M1 — First usable boot
+- [ ] Add BIOS boot support after the UEFI demo works.
 - [ ] Verify console, storage, USB keyboard, and network drivers.
 - [ ] Add structured startup logging and reliable rescue mode.
 - [ ] Add a minimal system service supervisor.

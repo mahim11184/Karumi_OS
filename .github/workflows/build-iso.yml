@@ -1,5 +1,5 @@
 name: Build KARUMI OS Demo ISO
-# Direct UEFI framebuffer path; all boot assets are prebuilt.
+# UEFI-only first preview; BIOS installation needs the separate Limine host tool.
 
 on:
   push:
@@ -51,12 +51,14 @@ jobs:
             -o out/limine-binary.tar.xz
           echo "$LIMINE_SHA256  out/limine-binary.tar.xz" | sha256sum --check
           tar -xJf out/limine-binary.tar.xz -C out/limine-download
-          LIMINE_SYS="$(find out/limine-download -type f -name limine-bios.sys -print -quit)"
-          test -n "$LIMINE_SYS"
-          LIMINE_ROOT="$(dirname "$LIMINE_SYS")"
-          cp -a "$LIMINE_ROOT"/. out/limine/
+          LIMINE_EFI="$(find out/limine-download -type f -name BOOTX64.EFI -print -quit)"
+          LIMINE_CD="$(find out/limine-download -type f -name limine-uefi-cd.bin -print -quit)"
+          test -n "$LIMINE_EFI"
+          test -n "$LIMINE_CD"
+          install -D -m 0644 "$LIMINE_EFI" out/limine/BOOTX64.EFI
+          install -D -m 0644 "$LIMINE_CD" out/limine/limine-uefi-cd.bin
 
-      - name: Package bootable BIOS and UEFI ISO
+      - name: Package UEFI bootable ISO
         run: bash ./scripts/make-iso.sh
 
       - name: Verify ISO contents

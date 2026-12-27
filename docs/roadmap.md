@@ -1,32 +1,34 @@
 # Roadmap
 
-## M0 — Repository and boot contract
-- [x] Establish a clean architecture and repository layout.
+## M0 — Bootable demo foundation
+- [x] Establish the KARUMI architecture and repository layout.
 - [x] Define Limine's Linux kernel + initramfs boot entry.
-- [x] Add a minimal initramfs PID 1.
-- [ ] Pin and build a maintained Linux kernel.
-- [ ] Package a bootable UEFI ISO with Limine.
-- [ ] Test in QEMU before physical hardware.
+- [x] Add a minimal early userspace.
+- [x] Add a replaceable temporary HTML runtime boundary.
+- [x] Add a local desktop preview.
+- [ ] Confirm BIOS and UEFI boot in QEMU.
+- [ ] Confirm the HTML desktop renders and accepts mouse/keyboard input in QEMU.
 
-## M1 — First boot
-- [ ] Reach the initramfs rescue shell on x86_64.
+## M1 — First usable boot
 - [ ] Verify console, storage, USB keyboard, and network drivers.
-- [ ] Add structured startup logging.
+- [ ] Add structured startup logging and reliable rescue mode.
+- [ ] Add a minimal system service supervisor.
 
-## M2 — Modern system layer
+## M2 — KARUMI system layer
 - [ ] Implement device discovery and HAL interfaces.
 - [ ] Select IPC and service supervision.
 - [ ] Add session, input, display, audio, power, and network services.
 
-## M3 — Gecko
-- [ ] Select a maintained Gecko source release.
-- [ ] Build and launch Gecko on the target graphics stack.
+## M3 — Final web runtime
+- [ ] Select and integrate a maintained Gecko or Blink runtime.
+- [ ] Build and launch it on the target graphics stack.
 - [ ] Implement a permission-checked system capability bridge.
+- [ ] Remove the temporary NetSurf runtime after the replacement is validated.
 
 ## M4 — PC desktop
-- [ ] Build an original desktop shell.
-- [ ] Add application lifecycle and system settings.
-- [ ] Integrate Gecko applications without making the shell itself the OS.
+- [ ] Build the production desktop shell and real window/session management.
+- [ ] Add real application lifecycle and system settings.
+- [ ] Integrate web applications without making the browser itself the OS.
 
 ## M5 — Distribution
 - [ ] Reproducible ISO build.

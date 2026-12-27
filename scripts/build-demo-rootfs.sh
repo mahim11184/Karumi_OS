@@ -6,6 +6,7 @@ OUT="${OUT_DIR:-$ROOT/out}"
 ROOTFS="$OUT/rootfs"
 SUITE=trixie
 KERNEL_PACKAGE_VERSION=6.12.122-1
+KERNEL_PACKAGE=linux-image-6.12.122+deb13-amd64
 NETSURF_PACKAGE_VERSION=3.11-2
 
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -15,6 +16,7 @@ fi
 
 command -v debootstrap >/dev/null || { echo "debootstrap is required." >&2; exit 2; }
 command -v cpio >/dev/null || { echo "cpio is required." >&2; exit 2; }
+command -v dpkg-deb >/dev/null || { echo "dpkg-deb is required." >&2; exit 2; }
 
 rm -rf "$ROOTFS"
 mkdir -p "$OUT"
@@ -24,20 +26,41 @@ cat >> "$ROOTFS/etc/apt/sources.list" <<'EOF'
 deb https://security.debian.org/debian-security trixie-security main
 EOF
 
-cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+RESOLV_SOURCE=/etc/resolv.conf
+if grep -q 'nameserver 127.0.0.53' /etc/resolv.conf && [[ -r /run/systemd/resolve/resolv.conf ]]; then
+  RESOLV_SOURCE=/run/systemd/resolve/resolv.conf
+fi
+rm -f "$ROOTFS/etc/resolv.conf"
+cp "$RESOLV_SOURCE" "$ROOTFS/etc/resolv.conf"
+
 chroot "$ROOTFS" apt-get update
 DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS" apt-get install -y --no-install-recommends \
-  "linux-image-amd64=$KERNEL_PACKAGE_VERSION" \
-  "netsurf-fb=$NETSURF_PACKAGE_VERSION" \
-  fonts-dejavu-core kmod
+  "netsurf-fb=$NETSURF_PACKAGE_VERSION" fonts-dejavu-core kmod
 
-KERNEL_IMAGE="$(find "$ROOTFS/boot" -maxdepth 1 -type f -name 'vmlinuz-*' | sort -V | tail -n 1)"
-if [[ -z "$KERNEL_IMAGE" || ! -s "$KERNEL_IMAGE" ]]; then
-  echo "The pinned Debian kernel package did not install a kernel image." >&2
+# Extract the pinned official kernel package instead of installing it with
+# maintainer scripts. This avoids building an initrd or running kernel hooks.
+chroot "$ROOTFS" sh -c "cd /tmp && apt-get download '$KERNEL_PACKAGE=$KERNEL_PACKAGE_VERSION'"
+KERNEL_DEB="$(find "$ROOTFS/tmp" -maxdepth 1 -type f -name 'linux-image-*.deb' -print -quit)"
+if [[ -z "$KERNEL_DEB" || ! -s "$KERNEL_DEB" ]]; then
+  echo "Could not download the pinned prebuilt kernel package." >&2
+  exit 1
+fi
+dpkg-deb -x "$KERNEL_DEB" "$ROOTFS"
+rm -f "$KERNEL_DEB"
+
+KERNEL_RELEASE="$(basename "$(find "$ROOTFS/lib/modules" -mindepth 1 -maxdepth 1 -type d -print -quit)")"
+if [[ -z "$KERNEL_RELEASE" ]]; then
+  echo "The prebuilt kernel package contains no module directory." >&2
+  exit 1
+fi
+chroot "$ROOTFS" depmod -a "$KERNEL_RELEASE"
+KERNEL_IMAGE="$ROOTFS/boot/vmlinuz-$KERNEL_RELEASE"
+if [[ ! -s "$KERNEL_IMAGE" ]]; then
+  echo "The pinned kernel image is missing: $KERNEL_IMAGE" >&2
   exit 1
 fi
 install -D -m 0644 "$KERNEL_IMAGE" "$OUT/kernel/vmlinuz"
-basename "$KERNEL_IMAGE" | sed 's/^vmlinuz-//' > "$OUT/kernel/version"
+printf '%s\n' "$KERNEL_RELEASE" > "$OUT/kernel/version"
 
 mkdir -p "$ROOTFS/usr/share/karumi/desktop" "$ROOTFS/run" "$ROOTFS/tmp" "$ROOTFS/dev/pts"
 install -m 0644 "$ROOT/desktop/index.html" "$ROOTFS/usr/share/karumi/desktop/index.html"
@@ -101,7 +124,6 @@ rm -rf "$ROOTFS/var/cache/apt" "$ROOTFS/var/lib/apt/lists" "$ROOTFS/usr/share/do
 find "$ROOTFS/var/log" -type f -delete 2>/dev/null || true
 rm -f "$ROOTFS/etc/resolv.conf"
 
-mkdir -p "$OUT"
 (
   cd "$ROOTFS"
   find . -xdev -path './boot' -prune -o -print0 | sort -z | cpio --null -o --format=newc 2>/dev/null | gzip -6

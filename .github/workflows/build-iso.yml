@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: karumi-os-demo-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-x86_64:
@@ -47,8 +47,9 @@ jobs:
             -o out/limine-binary.tar.xz
           echo "$LIMINE_SHA256  out/limine-binary.tar.xz" | sha256sum --check
           tar -xJf out/limine-binary.tar.xz -C out/limine-download
-          LIMINE_ROOT="$(find out/limine-download -type f -name limine-bios.sys -printf '%h\\n' | head -n 1)"
-          test -n "$LIMINE_ROOT"
+          LIMINE_SYS="$(find out/limine-download -type f -name limine-bios.sys -print -quit)"
+          test -n "$LIMINE_SYS"
+          LIMINE_ROOT="$(dirname "$LIMINE_SYS")"
           cp -a "$LIMINE_ROOT"/. out/limine/
 
       - name: Package bootable BIOS and UEFI ISO

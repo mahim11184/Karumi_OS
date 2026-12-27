@@ -31,7 +31,8 @@ mkdir -p out/limine-download out/limine
 curl -fL https://github.com/Limine-Bootloader/Limine/releases/download/v12.12.0/limine-binary.tar.xz -o out/limine-binary.tar.xz
 echo "112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30  out/limine-binary.tar.xz" | sha256sum -c
 tar -xJf out/limine-binary.tar.xz -C out/limine-download
-LIMINE_ROOT="$(find out/limine-download -type f -name limine-bios.sys -printf '%h\\n' | head -n 1)"
+LIMINE_SYS="$(find out/limine-download -type f -name limine-bios.sys -print -quit)"
+LIMINE_ROOT="$(dirname "$LIMINE_SYS")"
 cp -a "$LIMINE_ROOT"/. out/limine/
 bash ./scripts/make-iso.sh
 ```

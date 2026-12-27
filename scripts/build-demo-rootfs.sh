@@ -38,7 +38,7 @@ DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS" apt-get install -y --no-install-
   "netsurf-fb=$NETSURF_PACKAGE_VERSION" fonts-dejavu-core kmod
 
 # Extract the pinned official kernel package instead of installing it with
-# maintainer scripts. This avoids building an initrd or running kernel hooks.
+# maintainer scripts. This avoids generating a second initrd or running hooks.
 chroot "$ROOTFS" sh -c "cd /tmp && apt-get download '$KERNEL_PACKAGE=$KERNEL_PACKAGE_VERSION'"
 KERNEL_DEB="$(find "$ROOTFS/tmp" -maxdepth 1 -type f -name 'linux-image-*.deb' -print -quit)"
 if [[ -z "$KERNEL_DEB" || ! -s "$KERNEL_DEB" ]]; then
@@ -53,7 +53,49 @@ if [[ -z "$KERNEL_RELEASE" ]]; then
   echo "The prebuilt kernel package contains no module directory." >&2
   exit 1
 fi
+KERNEL_CONFIG="$ROOTFS/boot/config-$KERNEL_RELEASE"
+for option in CONFIG_FB=y CONFIG_FB_EFI=y; do
+  grep -qx "$option" "$KERNEL_CONFIG" || {
+    echo "Pinned kernel lacks required UEFI framebuffer support: $option" >&2
+    exit 1
+  }
+done
 chroot "$ROOTFS" depmod -a "$KERNEL_RELEASE"
+
+# Keep only modules required for framebuffer console and QEMU PS/2 input.
+# EFI framebuffer itself is built into the pinned kernel.
+MODULE_DIR="$ROOTFS/lib/modules/$KERNEL_RELEASE"
+MODULE_LIST="$OUT/required-modules.list"
+: > "$MODULE_LIST"
+for module in fbcon evdev i8042 atkbd psmouse; do
+  chroot "$ROOTFS" modprobe --show-depends "$module" 2>/dev/null \
+    | awk '$1 == "insmod" { print $2 }' >> "$MODULE_LIST" || true
+done
+sort -u "$MODULE_LIST" -o "$MODULE_LIST"
+if [[ -s "$MODULE_LIST" ]]; then
+  REDUCED="$OUT/reduced-modules/$KERNEL_RELEASE"
+  mkdir -p "$REDUCED"
+  while IFS= read -r module_path; do
+    source_path="$ROOTFS$module_path"
+    relative_path="${module_path#/lib/modules/$KERNEL_RELEASE/}"
+    if [[ -s "$source_path" ]]; then
+      install -D -m 0644 "$source_path" "$REDUCED/$relative_path"
+    fi
+  done < "$MODULE_LIST"
+  for metadata in modules.builtin modules.builtin.modinfo modules.order; do
+    if [[ -f "$MODULE_DIR/$metadata" ]]; then
+      install -m 0644 "$MODULE_DIR/$metadata" "$REDUCED/$metadata"
+    fi
+  done
+  rm -rf "$MODULE_DIR"
+  mkdir -p "$(dirname "$MODULE_DIR")"
+  mv "$REDUCED" "$MODULE_DIR"
+  chroot "$ROOTFS" depmod -a "$KERNEL_RELEASE"
+else
+  rm -rf "$MODULE_DIR"
+fi
+rm -rf "$OUT/reduced-modules" "$MODULE_LIST"
+
 KERNEL_IMAGE="$ROOTFS/boot/vmlinuz-$KERNEL_RELEASE"
 if [[ ! -s "$KERNEL_IMAGE" ]]; then
   echo "The pinned kernel image is missing: $KERNEL_IMAGE" >&2
@@ -87,37 +129,36 @@ mkdir -p /run /tmp
 
 echo
 echo "KARUMI OS: early userspace started."
-echo "KARUMI OS: loading framebuffer graphics support."
+echo "KARUMI OS: initializing UEFI framebuffer and input."
 
-modprobe simpledrm 2>/dev/null || true
-modprobe bochs_drm 2>/dev/null || true
+modprobe efifb 2>/dev/null || true
 modprobe fbcon 2>/dev/null || true
+modprobe evdev 2>/dev/null || true
+modprobe i8042 2>/dev/null || true
+modprobe atkbd 2>/dev/null || true
+modprobe psmouse 2>/dev/null || true
 
 n=0
-while [ ! -e /dev/dri/card0 ] && [ ! -e /dev/fb0 ] && [ "$n" -lt 8 ]; do
+while [ ! -e /dev/fb0 ] && [ "$n" -lt 8 ]; do
   sleep 1
   n=$((n + 1))
 done
 
 export HOME=/root
 export NETSURFRES=/usr/share/netsurf
-export SDL_VIDEODRIVER=kmsdrm
-export SDL_KMSDRM_DEVICE_INDEX=0
-export SDL_KMSDRM_REQUIRE_DRM_MASTER=1
 
-if command -v nsfb >/dev/null 2>&1; then
-  echo "KARUMI OS: starting temporary NetSurf HTML runtime."
-  nsfb -f sdl file:///usr/share/karumi/desktop/index.html
+if [ -e /dev/fb0 ] && command -v netsurf-fb >/dev/null 2>&1; then
+  echo "KARUMI OS: starting temporary NetSurf Linux-framebuffer runtime."
+  netsurf-fb -f linux file:///usr/share/karumi/desktop/index.html
   echo "KARUMI OS: NetSurf exited; entering rescue shell."
 else
-  echo "KARUMI OS: NetSurf runtime is missing; entering rescue shell."
+  echo "KARUMI OS: framebuffer or NetSurf runtime unavailable; entering rescue shell."
 fi
 exec /bin/sh
 EOF
 chmod 0755 "$ROOTFS/init"
 
-# Keep the demo image lean. Kernel modules are retained for framebuffer/DRM
-# bring-up; package metadata and documentation are not needed at runtime.
+# Remove build metadata and documentation; keep the selected kernel modules.
 rm -rf "$ROOTFS/var/cache/apt" "$ROOTFS/var/lib/apt/lists" "$ROOTFS/usr/share/doc" \
   "$ROOTFS/usr/share/man" "$ROOTFS/usr/share/info" "$ROOTFS/usr/share/lintian" \
   "$ROOTFS/usr/share/bug" "$ROOTFS/usr/src"
@@ -129,6 +170,6 @@ rm -f "$ROOTFS/etc/resolv.conf"
   find . -xdev -path './boot' -prune -o -print0 | sort -z | cpio --null -o --format=newc 2>/dev/null | gzip -6
 ) > "$OUT/initramfs.cpio.gz"
 
-echo "Kernel: $(cat "$OUT/kernel/version")"
+echo "Kernel: $KERNEL_RELEASE"
 echo "Root filesystem: $(du -sh "$ROOTFS" | cut -f1)"
 echo "Initramfs: $(du -h "$OUT/initramfs.cpio.gz" | cut -f1)"

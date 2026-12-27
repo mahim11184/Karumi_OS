@@ -45,4 +45,4 @@ NetSurf's framebuffer frontend is used only to prove the boot-to-HTML path. It i
 
 ## QEMU
 
-Use an x86_64 machine and enable UEFI firmware for the first test. Give the VM at least 1 GB RAM and attach the ISO as a CD/DVD drive. The demo needs a graphical adapter exposing a DRM/KMS or framebuffer device; a serial-only VM cannot display the desktop.
+Use an x86_64 machine and enable UEFI firmware for the first test. Give the VM at least 1 GB RAM and attach the ISO as a CD/DVD drive. The graphical demo uses the UEFI framebuffer and the NetSurf Linux framebuffer surface; a serial-only VM cannot display it. QEMU's default PS/2 keyboard and mouse are the expected input devices for this first preview.

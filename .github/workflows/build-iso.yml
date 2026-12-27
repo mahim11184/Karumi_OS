@@ -37,6 +37,9 @@ jobs:
       - name: Build userspace with prebuilt packages
         run: sudo bash ./scripts/build-demo-rootfs.sh
 
+      - name: Restore workspace ownership
+        run: sudo chown -R "$(id -u):$(id -g)" out
+
       - name: Download verified prebuilt Limine binaries
         env:
           LIMINE_SHA256: 112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30

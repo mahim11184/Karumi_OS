@@ -1,12 +1,13 @@
-name: Build Web Linux ISO
+name: Build KARUMI OS Demo ISO
 
 on:
   push:
     branches: [fresh-start]
     paths:
       - 'boot/**'
-      - 'system/**'
+      - 'desktop/**'
       - 'scripts/**'
+      - 'docs/**'
       - 'Makefile'
       - '.github/workflows/build-iso.yml'
   workflow_dispatch:
@@ -14,49 +15,56 @@ on:
 permissions:
   contents: read
 
-# Do not cancel a long kernel build just because another source-check push lands.
 concurrency:
-  group: web-linux-iso-${{ github.ref }}
+  group: karumi-os-demo-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-x86_64:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      KERNEL_VERSION: 6.18.71
-      LIMINE_VERSION: 12.12.0
-      JOBS: 2
+    timeout-minutes: 45
     steps:
-      - name: Checkout fresh-start
+      - name: Checkout KARUMI OS
         uses: actions/checkout@v4
         with:
           ref: fresh-start
 
-      - name: Install build dependencies
+      - name: Install image-building tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential busybox-static cpio curl flex libelf-dev libssl-dev xorriso xz-utils
+          sudo apt-get install -y cpio curl debootstrap xorriso xz-utils
 
-      - name: Build Linux kernel
-        run: bash ./scripts/build-kernel.sh
+      - name: Build userspace with prebuilt packages
+        run: sudo bash ./scripts/build-demo-rootfs.sh
 
-      - name: Build minimal initramfs
-        run: make initramfs BUSYBOX=/usr/bin/busybox
-
-      - name: Fetch pinned Limine binary release
+      - name: Download verified prebuilt Limine binaries
+        env:
+          LIMINE_SHA256: 112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30
         run: |
-          git clone --depth=1 --branch="v${LIMINE_VERSION}-binary" https://github.com/limine-bootloader/limine.git out/limine
-          make -C out/limine
+          mkdir -p out/limine-download out/limine
+          curl --fail --location --retry 3 \
+            https://github.com/Limine-Bootloader/Limine/releases/download/v12.12.0/limine-binary.tar.xz \
+            -o out/limine-binary.tar.xz
+          echo "$LIMINE_SHA256  out/limine-binary.tar.xz" | sha256sum --check
+          tar -xJf out/limine-binary.tar.xz -C out/limine-download
+          LIMINE_ROOT="$(find out/limine-download -type f -name limine-bios.sys -printf '%h\\n' | head -n 1)"
+          test -n "$LIMINE_ROOT"
+          cp -a "$LIMINE_ROOT"/. out/limine/
 
-      - name: Package bootable ISO
+      - name: Package bootable BIOS and UEFI ISO
         run: bash ./scripts/make-iso.sh
 
-      - name: Upload ISO
+      - name: Verify ISO contents
+        run: |
+          test -s out/karumi-os-demo-x86_64.iso
+          xorriso -indev out/karumi-os-demo-x86_64.iso -report_el_torito as_mkisofs
+          ls -lh out/karumi-os-demo-x86_64.iso out/initramfs.cpio.gz out/kernel/vmlinuz
+
+      - name: Upload KARUMI OS demo ISO
         uses: actions/upload-artifact@v4
         with:
-          name: web-linux-x86_64-iso
-          path: out/web-linux-x86_64.iso
+          name: karumi-os-demo-x86_64
+          path: out/karumi-os-demo-x86_64.iso
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

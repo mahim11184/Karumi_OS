@@ -1,4 +1,5 @@
 name: Build KARUMI OS Demo ISO
+# Direct UEFI framebuffer path; all boot assets are prebuilt.
 
 on:
   push:

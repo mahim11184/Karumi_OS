@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${OUT_DIR:-$ROOT/out}"
 LIMINE_DIR="${LIMINE_DIR:-$OUT/limine}"
 ISO_ROOT="$OUT/iso-root"
-ISO="$OUT/web-linux-x86_64.iso"
+ISO="$OUT/karumi-os-demo-x86_64.iso"
 
 for required in "$OUT/kernel/vmlinuz" "$OUT/initramfs.cpio.gz"; do
   [[ -s "$required" ]] || { echo "Missing build input: $required" >&2; exit 2; }

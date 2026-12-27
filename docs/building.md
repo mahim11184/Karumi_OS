@@ -1,31 +1,47 @@
-# Building Web Linux
+# Building KARUMI OS
 
-The first image target is **x86_64 PC**. The build is intentionally performed by GitHub Actions so a local Linux workstation is not required.
+The first demo target is **x86_64 PC**. GitHub Actions assembles the image so a local Linux workstation is not required.
 
 ## Pinned components
 
-- Linux kernel: **6.18.71**, an upstream long-term support series.
-- Limine: **12.12.0** binary release.
-- Early userspace: static BusyBox plus the project init scripts.
+- Debian Trixie kernel package: **6.12.122-1** (`linux-image-6.12.122+deb13-amd64`), extracted as a prebuilt binary; no kernel compilation.
+- NetSurf framebuffer package: **3.11-2** (`netsurf-fb`).
+- Limine binary release: **12.12.0**, downloaded from the official release asset and checked against SHA-256 `112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30`.
+- Early userspace: minimal Debian Trixie root filesystem, pruned before packing.
 - Image format: hybrid BIOS/UEFI bootable ISO.
 
-Versions are pinned in `.github/workflows/build-iso.yml` so builds do not silently change when upstream releases move.
+The kernel and NetSurf package versions are pinned in `scripts/build-demo-rootfs.sh`. Limine's version and digest are pinned in `.github/workflows/build-iso.yml`.
 
-## Build
+## Build with GitHub Actions
 
-Run **Actions → Build Web Linux ISO → Run workflow** on the `fresh-start` branch. The workflow builds the kernel, creates the initramfs, packages the Limine ISO, and uploads `web-linux-x86_64.iso` as an artifact.
+1. Open the repository's **Actions** tab.
+2. Select **Build KARUMI OS Demo ISO**.
+3. Run it on the `fresh-start` branch.
+4. Download the `karumi-os-demo-x86_64` artifact.
 
-The first boot target is deliberately small: Linux starts PID 1, mounts devtmpfs/proc/sysfs, then opens the BusyBox rescue shell. This is a boot-chain milestone, not yet a graphical desktop or a complete Gonk replacement.
+The workflow downloads a prebuilt kernel package and extracts its kernel/modules; it does not compile Linux. It downloads the official prebuilt Limine binary archive and does not build Limine from source. It then creates the userspace, packs the initramfs, creates the ISO, and verifies its El Torito boot catalog.
 
-## Local prerequisites
+## Local build
 
-A Linux x86_64 host needs the kernel build dependencies, `busybox-static`, `cpio`, `xorriso`, and `xz-utils`. Run:
+On a Debian/Ubuntu x86_64 machine, install `debootstrap`, `cpio`, `curl`, `xorriso`, and `xz-utils`, then run:
 
 ```sh
-./scripts/build-kernel.sh
-make initramfs BUSYBOX=/usr/bin/busybox
-# Place the Limine 12.12.0 binary release in out/limine, then:
-./scripts/make-iso.sh
+sudo bash ./scripts/build-demo-rootfs.sh
+mkdir -p out/limine-download out/limine
+curl -fL https://github.com/Limine-Bootloader/Limine/releases/download/v12.12.0/limine-binary.tar.xz -o out/limine-binary.tar.xz
+echo "112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30  out/limine-binary.tar.xz" | sha256sum -c
+tar -xJf out/limine-binary.tar.xz -C out/limine-download
+LIMINE_ROOT="$(find out/limine-download -type f -name limine-bios.sys -printf '%h\\n' | head -n 1)"
+cp -a "$LIMINE_ROOT"/. out/limine/
+bash ./scripts/make-iso.sh
 ```
 
-Generated files live in `out/` and are not committed.
+The output is `out/karumi-os-demo-x86_64.iso`.
+
+## Temporary desktop runtime
+
+NetSurf's framebuffer frontend is used only to prove the boot-to-HTML path. It is not a modern Chromium/Gecko replacement and does not promise compatibility with complex JavaScript applications. The demo desktop therefore uses local HTML/CSS and link navigation. The runtime can later be replaced without redesigning KARUMI's system services.
+
+## QEMU
+
+Use an x86_64 machine and enable UEFI firmware for the first test. Give the VM at least 1 GB RAM and attach the ISO as a CD/DVD drive. The demo needs a graphical adapter exposing a DRM/KMS or framebuffer device; a serial-only VM cannot display the desktop.

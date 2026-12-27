@@ -84,10 +84,11 @@ export SDL_KMSDRM_REQUIRE_DRM_MASTER=1
 
 if command -v nsfb >/dev/null 2>&1; then
   echo "KARUMI OS: starting temporary NetSurf HTML runtime."
-  exec nsfb -f sdl file:///usr/share/karumi/desktop/index.html
+  nsfb -f sdl file:///usr/share/karumi/desktop/index.html
+  echo "KARUMI OS: NetSurf exited; entering rescue shell."
+else
+  echo "KARUMI OS: NetSurf runtime is missing; entering rescue shell."
 fi
-
-echo "KARUMI OS: NetSurf runtime is missing; entering rescue shell."
 exec /bin/sh
 EOF
 chmod 0755 "$ROOTFS/init"

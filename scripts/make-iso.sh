@@ -30,14 +30,17 @@ install -m 0644 "$LIMINE_DIR/limine-bios.sys" "$ISO_ROOT/boot/limine/limine-bios
 install -m 0644 "$LIMINE_DIR/BOOTX64.EFI" "$ISO_ROOT/EFI/BOOT/BOOTX64.EFI"
 install -m 0644 "$ROOT/desktop/index.html" "$ISO_ROOT/desktop/index.html"
 
-# Build a BIOS + UEFI El Torito ISO, then install Limine's BIOS stages into it.
-# Keep UEFI as an El Torito boot entry; do not request an appended EFI partition.
+# Build a BIOS + UEFI hybrid ISO and expose the EFI image as a GPT system partition.
+# Pass the FAT image file directly to xorriso instead of resolving the El Torito
+# image indirectly; this also creates the partition table required by bios-install.
 xorriso -as mkisofs \
   -R -r -J -V KARUMI_OS_DEMO \
   -b boot/limine/limine-bios-cd.bin \
   -no-emul-boot -boot-load-size 4 -boot-info-table \
   -hfsplus -apm-block-size 2048 \
   --efi-boot boot/limine/limine-uefi-cd.bin \
+  -efi-boot-part "$ISO_ROOT/boot/limine/limine-uefi-cd.bin" \
+  --protective-msdos-label \
   "$ISO_ROOT" -o "$ISO"
 
 "$LIMINE_DIR/limine" bios-install "$ISO"

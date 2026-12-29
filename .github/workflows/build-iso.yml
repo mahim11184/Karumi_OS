@@ -1,5 +1,6 @@
 name: Build KARUMI OS Demo ISO
-# UEFI-only first preview; BIOS installation needs the separate Limine host tool.
+# Hybrid BIOS + UEFI ISO. Only Limine's small host-side installer is built;
+# the kernel and all bootloader binaries are downloaded prebuilt.
 
 on:
   push:
@@ -33,7 +34,7 @@ jobs:
       - name: Install image-building tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cpio curl debootstrap xorriso xz-utils
+          sudo apt-get install -y build-essential cpio curl debootstrap xorriso xz-utils
 
       - name: Build userspace with prebuilt packages
         run: sudo bash ./scripts/build-demo-rootfs.sh
@@ -51,20 +52,41 @@ jobs:
             -o out/limine-binary.tar.xz
           echo "$LIMINE_SHA256  out/limine-binary.tar.xz" | sha256sum --check
           tar -xJf out/limine-binary.tar.xz -C out/limine-download
-          LIMINE_EFI="$(find out/limine-download -type f -name BOOTX64.EFI -print -quit)"
-          LIMINE_CD="$(find out/limine-download -type f -name limine-uefi-cd.bin -print -quit)"
-          test -n "$LIMINE_EFI"
-          test -n "$LIMINE_CD"
-          install -D -m 0644 "$LIMINE_EFI" out/limine/BOOTX64.EFI
-          install -D -m 0644 "$LIMINE_CD" out/limine/limine-uefi-cd.bin
 
-      - name: Package UEFI bootable ISO
+          LIMINE_EFI="$(find out/limine-download -type f -name BOOTX64.EFI -print -quit)"
+          LIMINE_UEFI_CD="$(find out/limine-download -type f -name limine-uefi-cd.bin -print -quit)"
+          LIMINE_BIOS_CD="$(find out/limine-download -type f -name limine-bios-cd.bin -print -quit)"
+          LIMINE_BIOS_SYS="$(find out/limine-download -type f -name limine-bios.sys -print -quit)"
+          test -n "$LIMINE_EFI"
+          test -n "$LIMINE_UEFI_CD"
+          test -n "$LIMINE_BIOS_CD"
+          test -n "$LIMINE_BIOS_SYS"
+          install -D -m 0644 "$LIMINE_EFI" out/limine/BOOTX64.EFI
+          install -D -m 0644 "$LIMINE_UEFI_CD" out/limine/limine-uefi-cd.bin
+          install -D -m 0644 "$LIMINE_BIOS_CD" out/limine/limine-bios-cd.bin
+          install -D -m 0644 "$LIMINE_BIOS_SYS" out/limine/limine-bios.sys
+
+          # The release archive includes the host utility source. Build only this
+          # small installer; do not compile the Limine bootloader or Linux kernel.
+          LIMINE_MAKEFILE="$(find out/limine-download -type f \( -name Makefile -o -name GNUmakefile \) -print -quit)"
+          test -n "$LIMINE_MAKEFILE"
+          make -C "$(dirname "$LIMINE_MAKEFILE")" -j2
+          LIMINE_HOST="$(find "$(dirname "$LIMINE_MAKEFILE")" -type f -name limine -perm -111 -print -quit)"
+          test -n "$LIMINE_HOST"
+          install -D -m 0755 "$LIMINE_HOST" out/limine/limine
+
+      - name: Package BIOS + UEFI hybrid ISO
         run: bash ./scripts/make-iso.sh
 
-      - name: Verify ISO contents
+      - name: Verify hybrid boot entries and visible desktop HTML
         run: |
           test -s out/karumi-os-demo-x86_64.iso
           xorriso -indev out/karumi-os-demo-x86_64.iso -report_el_torito as_mkisofs
+          mkdir -p out/iso-verify
+          xorriso -osirrox on -indev out/karumi-os-demo-x86_64.iso \
+            -extract /desktop/index.html out/iso-verify/index.html
+          cmp desktop/index.html out/iso-verify/index.html
+          xorriso -indev out/karumi-os-demo-x86_64.iso -find /boot/limine -type f -exec lsdl
           ls -lh out/karumi-os-demo-x86_64.iso out/initramfs.cpio.gz out/kernel/vmlinuz
 
       - name: Upload KARUMI OS demo ISO
@@ -75,5 +97,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-# The first milestone is UEFI-only; BIOS installation is deliberately deferred.

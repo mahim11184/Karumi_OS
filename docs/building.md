@@ -1,6 +1,6 @@
 # Building KARUMI OS
 
-The first demo target is **x86_64 PC**. GitHub Actions assembles the image so a local Linux workstation is not required.
+The demo target is **x86_64 PC**. GitHub Actions assembles the image so a local Linux workstation is not required.
 
 ## Pinned components
 
@@ -8,7 +8,7 @@ The first demo target is **x86_64 PC**. GitHub Actions assembles the image so a 
 - NetSurf framebuffer package: **3.11-2** (`netsurf-fb`).
 - Limine binary release: **12.12.0**, downloaded from the official release asset and checked against SHA-256 `112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30`.
 - Early userspace: minimal Debian Trixie root filesystem, pruned before packing.
-- Image format: **UEFI-only bootable ISO** for the first demo. BIOS support is deferred.
+- Image format: **BIOS + UEFI hybrid ISO**.
 
 The kernel and NetSurf package versions are pinned in `scripts/build-demo-rootfs.sh`. Limine's version and digest are pinned in `.github/workflows/build-iso.yml`.
 
@@ -19,26 +19,21 @@ The kernel and NetSurf package versions are pinned in `scripts/build-demo-rootfs
 3. Run it on the `fresh-start` branch.
 4. Download the `karumi-os-demo-x86_64` artifact.
 
-The workflow downloads a prebuilt kernel package and extracts its kernel/modules; it does not compile Linux. It downloads the official prebuilt Limine binary archive and does not build Limine from source. It then creates the userspace, packs the initramfs, creates the ISO, and verifies its EFI boot catalog.
+The workflow downloads the prebuilt kernel package and extracts its kernel/modules; it does not compile Linux. It downloads the official prebuilt Limine BIOS and UEFI boot binaries. It builds only the small host-side `limine` utility from the source included in that release archive because Limine requires this utility to install BIOS boot stages into a hybrid ISO. It does not compile the Limine bootloader. It then creates the userspace, packs the initramfs, creates the hybrid ISO, installs the BIOS stages, and verifies the boot catalog and visible desktop HTML.
 
 ## Local build
 
-On a Debian/Ubuntu x86_64 machine, install `debootstrap`, `cpio`, `curl`, `xorriso`, and `xz-utils`, then run:
+On a Debian/Ubuntu x86_64 machine, install `build-essential`, `debootstrap`, `cpio`, `curl`, `xorriso`, and `xz-utils`. Run `scripts/build-demo-rootfs.sh`, download and verify the Limine 12.12.0 binary archive using the SHA-256 above, and extract it to `out/limine-download`. Copy `BOOTX64.EFI`, `limine-uefi-cd.bin`, `limine-bios-cd.bin`, and `limine-bios.sys` into `out/limine/`. Build the small host utility with `make` in the extracted Limine release directory and copy its executable to `out/limine/limine`. Then run:
 
 ```sh
-sudo bash ./scripts/build-demo-rootfs.sh
-mkdir -p out/limine-download out/limine
-curl -fL https://github.com/Limine-Bootloader/Limine/releases/download/v12.12.0/limine-binary.tar.xz -o out/limine-binary.tar.xz
-echo "112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30  out/limine-binary.tar.xz" | sha256sum -c
-tar -xJf out/limine-binary.tar.xz -C out/limine-download
-LIMINE_EFI="$(find out/limine-download -type f -name BOOTX64.EFI -print -quit)"
-LIMINE_CD="$(find out/limine-download -type f -name limine-uefi-cd.bin -print -quit)"
-install -D -m 0644 "$LIMINE_EFI" out/limine/BOOTX64.EFI
-install -D -m 0644 "$LIMINE_CD" out/limine/limine-uefi-cd.bin
 bash ./scripts/make-iso.sh
 ```
 
 The output is `out/karumi-os-demo-x86_64.iso`.
+
+## Visible desktop HTML
+
+The ISO contains `/desktop/index.html` as a normal file for inspection. The booted runtime uses the matching copy embedded in the initramfs at `/usr/share/karumi/desktop/index.html`.
 
 ## Temporary desktop runtime
 
@@ -46,4 +41,4 @@ NetSurf's framebuffer frontend is used only to prove the boot-to-HTML path. It i
 
 ## QEMU
 
-Use an x86_64 machine and enable UEFI firmware for the first test. Give the VM at least 1 GB RAM and attach the ISO as a CD/DVD drive. The graphical demo uses the UEFI framebuffer and the NetSurf Linux framebuffer surface; a serial-only VM cannot display it. QEMU's default PS/2 keyboard and mouse are the expected input devices for this first preview.
+Use an x86_64 machine. The hybrid ISO should boot with either legacy BIOS or UEFI firmware. Give the VM at least 1 GB RAM and attach the ISO as a CD/DVD drive. The graphical demo uses the framebuffer and NetSurf Linux framebuffer surface; a serial-only VM cannot display it. QEMU's default PS/2 keyboard and mouse are the expected input devices for this first preview.

@@ -89,11 +89,25 @@ jobs:
           xorriso -indev out/karumi-os-demo-x86_64.iso -find /boot/limine -type f -exec lsdl
           ls -lh out/karumi-os-demo-x86_64.iso out/initramfs.cpio.gz out/kernel/vmlinuz
 
-      - name: Upload KARUMI OS demo ISO
+      - name: Compress ISO into ZIP
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          iso = Path("out/karumi-os-demo-x86_64.iso")
+          archive = Path("out/karumi-os-demo-x86_64.zip")
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as z:
+              z.write(iso, arcname=iso.name)
+          print(f"Created {archive}: {archive.stat().st_size} bytes")
+          PY
+          test -s out/karumi-os-demo-x86_64.zip
+
+      - name: Upload KARUMI OS demo ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: karumi-os-demo-x86_64
-          path: out/karumi-os-demo-x86_64.iso
+          name: karumi-os-demo-x86_64-zip
+          path: out/karumi-os-demo-x86_64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
